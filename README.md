@@ -84,7 +84,7 @@ dnf install ./dist/pafw-gui-1.0.0-1.el9.noarch.rpm
 pafw-setup
 ```
 
-The program is installed in `/configurazioni/pafw-gui` and asks for the admin password during setup. Then open
+The program is installed in `/opt/fwlnx-manager` and asks for the admin password during setup. Then open
 `https://<node IP>:8443` and make the first commit. The certificate is self-signed, so the browser shows a warning.
 
 ### HA switch from the GUI (optional)
@@ -92,7 +92,7 @@ The program is installed in `/configurazioni/pafw-gui` and asks for the admin pa
 Every cluster is put in standby in its own way, so the button that moves the virtual IP to another node runs **a script you
 provide**. It is **not included**; without it, everything else works. To enable it, create this file on both GUI nodes:
 
-`/configurazioni/pafw-gui/ha-switch`
+`/opt/fwlnx-manager/ha-switch`
 
 The contract is simple:
 

@@ -1,4 +1,4 @@
-%global base /configurazioni/pafw-gui
+%global base /opt/fwlnx-manager
 %global __os_install_post %{nil}
 %global _binary_payload w9.gzdio
 
@@ -33,7 +33,7 @@ for f in index.html app.js style.css favicon.svg; do cp $src/ui/$f $d/ui/; done
 cat > %{buildroot}/usr/sbin/pafw-setup <<'WRAP'
 #!/bin/sh
 # configurazione di pafw-gui sul nodo (pafw-setup, poi sul primario pafw-setup add-key)
-exec bash /configurazioni/pafw-gui/install.sh "$@"
+exec bash /opt/fwlnx-manager/install.sh "$@"
 WRAP
 
 %files
@@ -62,6 +62,12 @@ WRAP
 %attr(0755,root,root) /usr/sbin/pafw-setup
 
 %pre
+# un'installazione precedente in un'altra cartella non va aggiornata: dati e regole resterebbero la'
+u=/etc/systemd/system/pafw-rules.service
+if [ -f "$u" ] && ! grep -qF 'ConditionPathExists=%{base}/data/running.v4' "$u"; then
+  echo "pafw e' gia' installato in un'altra cartella: aggiornamento annullato, nulla e' stato modificato." >&2
+  exit 1
+fi
 getent passwd pafw >/dev/null || useradd --system --user-group --no-create-home --home-dir %{base} --shell /sbin/nologin pafw
 exit 0
 

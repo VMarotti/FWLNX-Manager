@@ -84,7 +84,7 @@ dnf install ./dist/pafw-gui-1.0.0-1.el9.noarch.rpm
 pafw-setup
 ```
 
-Il programma va in `/configurazioni/pafw-gui` e chiede la password admin durante la configurazione. Poi apri
+Il programma va in `/opt/fwlnx-manager` e chiede la password admin durante la configurazione. Poi apri
 `https://<IP del nodo>:8443` e fai il primo commit. Il certificato è autofirmato, quindi il browser mostra un avviso.
 
 ### Switch HA dalla GUI (facoltativo)
@@ -93,7 +93,7 @@ Ogni cluster si mette in stand-by a modo suo, quindi il pulsante che sposta l'IP
 script che fornisci tu**. **Non è incluso**; senza, tutto il resto funziona. Per attivarlo crea questo file sui due nodi con
 la GUI:
 
-`/configurazioni/pafw-gui/ha-switch`
+`/opt/fwlnx-manager/ha-switch`
 
 Le regole sono poche:
 

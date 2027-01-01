@@ -42,7 +42,7 @@ import importer  # noqa: E402
 import cluster  # noqa: E402
 import logstore  # noqa: E402
 
-BASE = os.environ.get('PAFW_HOME', '/configurazioni/pafw-gui')
+BASE = os.environ.get('PAFW_HOME', '/opt/fwlnx-manager')
 CONF_PATH = os.environ.get('PAFW_CONF', os.path.join(BASE, 'pafw.conf'))
 DEFAULT_CONF = {
     "bind": "0.0.0.0",

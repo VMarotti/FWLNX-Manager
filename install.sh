@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installazione di pafw (FWLNX Manager) in /configurazioni/pafw-gui   (v1.0.0)
+# Installazione di pafw (FWLNX Manager) in /opt/fwlnx-manager   (v1.0.0)
 #   ./install.sh                 rileva il cluster e installa il ruolo giusto di QUESTO nodo (primario/secondario/riserva)
 #   ./install.sh add-key         autorizza la chiave di un altro nodo GUI (la chiede a video)
 #   Opzioni: --yes (accetta i valori rilevati)  --port N  --node NOME  --no-systemd
@@ -8,7 +8,7 @@
 # Il servizio gira come utente "pafw" (non root) con le sole capability CAP_NET_ADMIN e CAP_NET_RAW.
 set -euo pipefail
 
-BASE="${PAFW_HOME:-/configurazioni/pafw-gui}"
+BASE="${PAFW_HOME:-/opt/fwlnx-manager}"
 AUTH="${PAFW_AUTHORIZED_KEYS:-/root/.ssh/authorized_keys}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 # nome del comando da suggerire a video: diverso se installato da RPM
@@ -49,6 +49,12 @@ add_keys() {
   command -v restorecon >/dev/null 2>&1 && restorecon -R "$(dirname "$AUTH")" 2>/dev/null || true
 }
 if [ "$MODE" = "add-key" ]; then add_keys; exit 0; fi
+
+# un'installazione precedente in un'altra cartella non va sovrascritta: dati e regole resterebbero la'
+OLD=/etc/systemd/system/pafw-rules.service
+if [ "$SYSTEMD" = "1" ] && [ -f "$OLD" ] && ! grep -qF "ConditionPathExists=$BASE/data/running.v4" "$OLD"; then
+  echo "pafw e' gia' installato in un'altra cartella (vedi $OLD): mi fermo, non ho modificato nulla."; exit 1
+fi
 
 haswitch_units() {
   # switch HA dalla GUI: la GUI (senza privilegi) crea un file di richiesta, systemd lancia come root lo script del cluster
