@@ -60,11 +60,6 @@ def me(cl):
     return next((n for n in cl['nodes'] if n['name'] == node_name()), None) if cl else None
 
 
-def enabled():
-    cl = config()
-    return bool(cl and me(cl))
-
-
 def version():
     v = P.read_json(_path('cluster_state.json')) or {}
     return {"commit_rev": int(v.get('commit_rev', 0)), "gen": int(v.get('gen', 0)), "ts": float(v.get('ts', 0))}
@@ -178,7 +173,7 @@ def _routes_ok(cfg):
             d = {t[i]: t[i + 1] for i in range(1, len(t) - 1) if t[i] in ('via', 'dev', 'metric')}
             live.setdefault(t[0], []).append(d)
     for ln in lines:
-        dest, gw, dev, metric = ln.split()
+        dest, gw, dev, _ = ln.split()
         cand = live.get(dest, []) + live.get(dest[:-3] if dest.endswith('/32') else dest, [])
         if not any((gw == '-' or d.get('via') == gw) and (dev == '-' or d.get('dev') == dev) for d in cand):
             return False
@@ -363,7 +358,7 @@ def import_state(data):
             if newrun:
                 engine.upgrade(newrun['config'])
                 # un commit fatto prima del cluster non ha le regole della zona HA: si copia ma non si applica,
-                # altrimenti richiuderebbe il canale di sync (vale fino al primo commit v0.7)
+                # altrimenti richiuderebbe il canale di sync
                 pre_ha = not engine.cluster_of(newrun['config'])
                 errs, _ = engine.validate(newrun['config'])
                 if errs:

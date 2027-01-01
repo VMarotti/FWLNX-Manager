@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installazione di pafw (FWLNX Manager) in /opt/fwlnx-manager   (v1.0.0)
+# Installazione di pafw (FWLNX Manager) in /opt/fwlnx-manager
 #   ./install.sh                 rileva il cluster e installa il ruolo giusto di QUESTO nodo (primario/secondario/riserva)
 #   ./install.sh add-key         autorizza la chiave di un altro nodo GUI (la chiede a video)
 #   Opzioni: --yes (accetta i valori rilevati)  --port N  --node NOME  --no-systemd
@@ -15,7 +15,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 if [ "$SRC" = "$BASE" ] && command -v pafw-setup >/dev/null 2>&1; then CMD="pafw-setup"; else CMD="bash install.sh"; fi
 MODE="${1:-cluster}"
 case "$MODE" in --*) MODE=cluster;; *) shift || true;; esac
-BIND=""; PORT=8443; SYSTEMD=1; YES=""; NODE_ARG=""; NODE=""; ROLE=""; VIPS=""; NODE_IP=""
+BIND=""; PORT=8443; SYSTEMD=1; YES=""; NODE_ARG=""; NODE=""; ROLE=""; VIPS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --bind) BIND="$2"; shift 2;;
@@ -150,7 +150,7 @@ SVC=pafw
 if [ "$MODE" = "master" ]; then
   echo "== Utente di servizio"
   id "$SVC" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$BASE" --shell /sbin/nologin "$SVC"
-  # aggiornamento da v0.1: il servizio girava come root
+  # su un aggiornamento il servizio si ferma prima di sostituire i file
   systemctl stop pafw.service 2>/dev/null || true
 fi
 

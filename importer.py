@@ -178,7 +178,7 @@ def _addr_list(v):
 def parse_rule(tokens):
     m = {'iif': None, 'oif': None, 'src': None, 'dst': None, 'proto': None, 'sport': None, 'dport': None,
          'icmp': None, 'states': None, 'comment': '', 'target': None, 'topts': {}, 'bad': [], 'limit': False}
-    i, n, neg, mod = 0, len(tokens), False, None
+    i, n, neg = 0, len(tokens), False
     try:
         while i < n:
             t = tokens[i]
@@ -199,7 +199,6 @@ def parse_rule(tokens):
             elif t in ('-p', '--protocol'):
                 m['proto'] = None if val.lower() == 'all' else val.lower()
             elif t in ('-m', '--match'):
-                mod = val
                 if val not in KNOWN_MODS:
                     m['bad'].append("modulo -m %s" % val)
             elif t in ('--dport', '--destination-port'):
@@ -575,7 +574,6 @@ class Importer:
         if ch['policy'] not in ('DROP', '-'):
             self.warnings.append("La policy di FORWARD era %s: pafw scarta tutto cio' che non e' permesso da una regola" % ch['policy'])
         pending = None
-        n = 0
         for idx, rule in enumerate(ch['rules'], 1):
             self.stats['forward_rules'] += 1
             where = 'FORWARD #%d' % idx
@@ -800,7 +798,7 @@ def run_import(cfg, text, create_zones=True, known_ifaces=()):
     imp = Importer(new, tables, create_zones, known_ifaces)
     imp.warnings += warns[:20]
     imp.run()
-    errs, w2 = engine.validate(new)
+    errs, _ = engine.validate(new)
     report = {'stats': imp.stats, 'items': imp.items, 'warnings': imp.warnings, 'errors': errs,
               'truncated': imp.stats['forward_rules'] + imp.stats['nat_converted'] + imp.stats['nat_raw'] + imp.stats['input_raw'] > MAX_ITEMS}
     return new, report

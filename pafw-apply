@@ -17,8 +17,8 @@ ARG="${SSH_ORIGINAL_COMMAND:-$*}"
 live_nat() { iptables-save -t nat 2>/dev/null | grep '^-A' | sha256sum | cut -d' ' -f1; }
 # le rotte ricevute sono davvero in tabella?
 live_routes_ok() {
-  local dst gw dv mt out
-  while read -r dst gw dv mt; do
+  local dst gw dv out
+  while read -r dst gw dv _; do
     [ -n "$dst" ] || continue
     out="$(ip -4 route show "$dst" 2>/dev/null | tr '\n' ' ') "
     [ -n "${out// /}" ] || return 1

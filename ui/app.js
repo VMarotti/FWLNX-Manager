@@ -57,7 +57,6 @@ SOFTWARE.
 */
 const ICONS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
-  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><polyline points="20 4 20 11 13 11"/>',
   dashboard: '<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
   monitor: '<polyline points="3 12 7 12 10 4 14 20 17 12 21 12"/>',
   policies: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><polyline points="9 12 11 14 15 10"/>',
@@ -99,7 +98,6 @@ function icon(n) {
   sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'ic'); sv.innerHTML = ICONS[n] || '';
   return sv;
 }
-const hue = s => { let x = 7; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
 function zoneBadge(n) {
   if (n === 'any') return h('span', { class: 'any' }, 'any');
   return h('span', { class: 'zone' }, n);
@@ -481,7 +479,7 @@ function renameBox(kind, old, label) {
       } catch (e) { showErrors(e, 'Rinomina rifiutata'); return false; }
     } }]);
 }
-function hitCell(hit, pk) {
+function hitCell(hit) {
   return h('td', { class: 'num', title: hit ? `${fmtBytes(hit.bytes)} - primo hit: ${hit.first ? hit.first.replace('T', ' ') : '-'}` : '' }, S.status.never_committed ? '-' : fmtNum(hit ? hit.pkts : 0));
 }
 function lastCell(hit) {
@@ -571,7 +569,7 @@ function chrome() {
   const st = S.status, ro = S.session.role !== 'admin';
   $('#topbar').replaceChildren(
     h('div', { class: 'logo' }, h('span', { class: 'mark' }, 'FW'), 'LNX Manager'),
-    ...TABS.map(([k, l, ic]) => h('div', { class: 'tab' + (S.tab === k ? ' active' : ''), onclick: () => go(k) }, l)),
+    ...TABS.map(([k, l]) => h('div', { class: 'tab' + (S.tab === k ? ' active' : ''), onclick: () => go(k) }, l)),
     h('div', { class: 'spacer' }),
     h('div', { class: 'right' },
       h('span', { class: 'cfgstate' }, st.dirty ? 'Candidate config modified' : 'Running = Candidate'),
@@ -722,9 +720,6 @@ PAGES.dashboard = async () => {
   const ct = sys.conntrack_max ? Math.round(sys.conntrack / sys.conntrack_max * 100) : 0;
   const ruleName = id => (S.cfg.rules.find(r => r.id === id) || {}).name || id;
   const top = Object.entries(hits).filter(([id]) => S.cfg.rules.some(r => r.id === id)).sort((a, b) => b[1].pkts - a[1].pkts).slice(0, 8);
-  const active = S.cfg.rules.filter(r => !r.disabled), nBlock = active.filter(r => r.action !== 'allow').length;
-  const tot = Object.entries(hits).filter(([id]) => /^[rn]\d+$/.test(id)).reduce((a, [, v]) => a + v.pkts, 0);
-  const tile = (v, l, cls) => h('div', { class: 'tile ' + (cls || '') }, h('div', { class: 'tv' }, v), h('div', { class: 'tl' }, l));
   return h('div', {}, h('h2', {}, 'Dashboard'),
     h('div', { class: 'toolbar' }, h('span', { class: 'sp' }), h('label', {}, autoRefresh(), 'auto refresh 5s (CPU / RAM live)')),
     sys.warnings.length ? h('div', { class: 'b-warn', style: 'padding:6px 12px' }, sys.warnings.map(x => h('div', {}, '\u26a0 ' + x))) : null,
@@ -1253,7 +1248,7 @@ function serviceSection(pSvc) {
   return h('div', {}, pSvc.el, bar);
 }
 
-function ruleEditorBody(r, isNew) {
+function ruleEditorBody(r) {
   const name = h('input', { type: 'text', value: r.name, placeholder: 'es. Blocca-Telnet' }), desc = h('input', { type: 'text', value: r.description || '', placeholder: 'A cosa serve (facoltativo)' });
   const tags = h('input', { type: 'text', value: (r.tags || []).join(', '), placeholder: 'es. demo, vdi' });
   const type = h('select', {}, [['universal', 'universal: dentro e tra zone'], ['intrazone', 'intrazone: solo dentro la stessa zona'], ['interzone', 'interzone: solo tra zone diverse']].map(([t, l]) => h('option', { value: t, selected: (r.type || 'universal') === t }, l)));
@@ -1293,7 +1288,7 @@ function ruleEditorBody(r, isNew) {
 
 function editRule(r) {
   const isNew = !r; r = r || { name: '', description: '', tags: [], type: 'universal', from: ['any'], source: ['any'], to: ['any'], destination: ['any'], service: ['any'], action: 'allow', log: false, disabled: false };
-  const f = ruleEditorBody(r, isNew);
+  const f = ruleEditorBody(r);
   modal('Security Policy Rule', f.el, [{ label: 'OK', cls: 'primary', fn: async () => {
       const nr = f.get();
       if (!nr.name) { toast('Dai un nome alla regola', 'err'); return false; }
@@ -1589,8 +1584,7 @@ const natDesc = r => {
   return out.length ? out : [h('span', { class: 'any' }, 'no-NAT (nessuna traduzione)')];
 };
 PAGES.nat = async () => {
-  let since = '';
-  try { const sx = await api('GET', '/api/stats'); S.hits = sx.hits || {}; since = sx.since || ''; } catch (e) { S.hits = {}; }
+  try { const sx = await api('GET', '/api/stats'); S.hits = sx.hits || {}; } catch (e) { S.hits = {}; }
   const ro = S.session.role !== 'admin', rules = S.cfg.nat_rules || [];
   const idx = r => rules.findIndex(x => x.id === r.id);
   async function moveNat(ch, d) {

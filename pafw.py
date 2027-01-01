@@ -36,11 +36,11 @@ from urllib.parse import parse_qs, urlparse
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
-import engine  # noqa: E402
-import ldapauth  # noqa: E402
-import importer  # noqa: E402
-import cluster  # noqa: E402
-import logstore  # noqa: E402
+import engine
+import ldapauth
+import importer
+import cluster
+import logstore
 
 BASE = os.environ.get('PAFW_HOME', '/opt/fwlnx-manager')
 CONF_PATH = os.environ.get('PAFW_CONF', os.path.join(BASE, 'pafw.conf'))
@@ -702,11 +702,11 @@ def system_info():
     warnings = []
     if read_file('/proc/sys/net/ipv4/ip_forward', '1') != '1':
         warnings.append("net.ipv4.ip_forward = 0: il forwarding tra zone non funzionera'")
-    rc2, o2, _ = run(['systemctl', 'is-active', 'firewalld'])
+    _, o2, _ = run(['systemctl', 'is-active', 'firewalld'])
     if o2.strip() == 'active':
         warnings.append("firewalld e' ATTIVO: entra in conflitto con pafw, va disabilitato")
     if os.getuid() == 0:
-        warnings.append("Il servizio gira come root: reinstalla con l'installer v0.2 (utente dedicato + sola capability CAP_NET_ADMIN)")
+        warnings.append("Il servizio gira come root: reinstalla con install.sh (utente dedicato + sola capability CAP_NET_ADMIN)")
     if not have_ipset():
         warnings.append("ipset non installato (dnf install ipset): serve se 'Usa ipset' e' attivo")
     up = float(read_file('/proc/uptime', '0 0').split()[0] or 0)
@@ -1650,7 +1650,7 @@ def serve():
     if CONF.get('node'):
         threading.Thread(target=cluster.loop, args=(int(CONF.get('sync_interval', 15)),), daemon=True).start()
     if os.getuid() == 0:
-        print("ATTENZIONE: in esecuzione come root (usa l'installer v0.2: utente 'pafw' + CAP_NET_ADMIN)", file=sys.stderr)
+        print("ATTENZIONE: in esecuzione come root (usa install.sh: utente 'pafw' + CAP_NET_ADMIN)", file=sys.stderr)
     srv = Server((CONF['bind'], CONF['port']), Handler)
     if os.path.exists(CONF['tls_cert']) and os.path.exists(CONF['tls_key']):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

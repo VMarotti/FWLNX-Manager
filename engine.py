@@ -50,7 +50,8 @@ def icmp_ok(t):
 def proto_ok(p):
     p = str(p or '').strip().lower()
     return bool(PROTO_RE.match(p)) and (p in KNOWN_PROTOS or (p.isdigit() and 0 <= int(p) <= 255))
-ICMP_RE = re.compile(r'^[A-Za-z0-9-]+(/[0-9]+)?\Z')
+
+
 ACTIONS = ("allow", "drop", "reject")
 NAT_SRC_TYPES = ("none", "dynamic-ip-and-port", "static-ip")
 NAT_DST_TYPES = ("none", "static")
@@ -119,7 +120,7 @@ def upgrade(cfg):
         _migrate_management(cfg)
     st.setdefault('use_ipset', True)
     st.setdefault('gui_on_vip', False)
-    if 'log_all' not in st:          # prima della 0.9.3: log nel kernel con rate-limit
+    if 'log_all' not in st:          # configurazioni vecchie: log nel kernel con rate-limit
         st['log_all'] = True
         st['log_days'] = 2 if st.get('log_days', 3) == 3 else st['log_days']
         st['log_max_mb'] = 10240
@@ -1298,14 +1299,6 @@ def _nat_section(cfg, ctx, total):
     out += [l for l in raw if not l.startswith(':')]
     out += pre + post + ["COMMIT"]
     return out
-
-
-def generate(cfg, env):
-    return build(cfg, env)[0]
-
-
-def generate_sets(cfg, env):
-    return sets_text(build(cfg, env)[1])
 
 
 # ----------------------------------------------------------------------------

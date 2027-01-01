@@ -89,9 +89,8 @@ try:
         call('GET', p)
     call('POST', '/api/peers/test', {})
     call('POST', '/api/users', {"name": "ro", "password": PW2, "role": "readonly"})
-    # --- v0.3: rinomina, export/import, NAT, import legacy, riserva, hit
+    # --- rinomina, export/import, NAT, import legacy, riserva, hit
     c = call('GET', '/api/config'); rev = c['rev']
-    n0 = c['config']['rules'][0]['name']
     rn = call('POST', '/api/rename', {"rev": rev, "kind": "address", "old": "net-VLAN101", "new": "rete-vlan101"}); rev = rn['rev']
     print('     rename: riferimenti aggiornati =', rn['updated_refs'])
     call('POST', '/api/rename', {"rev": rev, "kind": "address", "old": "rete-vlan101", "new": "any"}, expect=400)

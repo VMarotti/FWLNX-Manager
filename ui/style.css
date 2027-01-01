@@ -1,4 +1,4 @@
-/* FWLNX Manager v0.6: flat, Arial 12px, tabelle a griglia, albero a sinistra */
+/* FWLNX Manager: flat, Arial 12px, tabelle a griglia, albero a sinistra */
 :root {
   --hdr: #3b3b3b; --hdr2: #2a2a2a; --brand: #fa582d; --bg: #ffffff; --panel: #ffffff; --tree: #f1f1f1; --line: #c8c8c8; --line2: #e4e4e4;
   --text: #222222; --muted: #6d6d6d; --link: #1a5fa8; --sel: #cfe3f6; --hover: #edf4fb; --th1: #f7f7f7; --th2: #dcdcdc;
@@ -202,7 +202,7 @@ input.filterbar.bad { border-color: var(--drop); background: #fff5f5; }
 tr.implicit td { font-style: italic; color: var(--muted); }
 input.filterbar.pending { background: #fffbe6; border-color: #e3b200; }
 
-/* v0.8: rifiniture */
+/* rifiniture */
 #topbar { background: #2d3741; border-bottom-color: #1b232b; height: 38px; }
 #topbar .tab { text-transform: uppercase; font-size: 11.5px; letter-spacing: .4px; border-right: 0; border-bottom: 3px solid transparent; }
 #topbar .tab:hover { background: #3d4a56; }
@@ -224,7 +224,7 @@ h2 { display: flex; justify-content: space-between; align-items: center; backgro
 .vipbox { display: inline-flex; gap: 2px; }
 .frow .vipbox input.vip { width: 140px; }
 
-/* v0.9 */
+/* riquadri, finestre e barre di stato */
 .revert-btn { background: transparent; border: 1px solid #8d9aa6; color: #fff; border-radius: 2px; padding: 0 10px; height: 24px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 .revert-btn:hover:not(:disabled) { background: #46545f; }
 .revert-btn:disabled { opacity: .4; cursor: default; }
@@ -286,7 +286,7 @@ table.edit input.com { width: 120px; }
 .toolbar .custom { display: inline-flex; gap: 8px; align-items: center; }
 .scriptout { max-height: 45vh; overflow: auto; white-space: pre; font-size: 12px; line-height: 1.45; margin-top: 8px; }
 
-/* v0.9.5: impaginazione - tabelle a tutta larghezza, barra dei comandi ancorata in basso */
+/* impaginazione - tabelle a tutta larghezza, barra dei comandi ancorata in basso */
 #content > div { min-height: 100%; display: flex; flex-direction: column; }
 #content > div > * { flex: none; }
 #content > div > .gridbox { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 !important; }
@@ -307,7 +307,7 @@ table.logs td.logact.drop a, table.logs td.logact.reject a { color: var(--drop);
 .lvbox .kv { grid-template-columns: 90px 1fr; padding: 8px; }
 @media (max-width: 900px) { .lvgrid { grid-template-columns: 1fr; } }
 
-/* v1.0.0 - trascinamento regole, elenchi e finestre, azioni ben distinte */
+/* trascinamento regole, elenchi e finestre, azioni ben distinte */
 .act { font-weight: 700; } .act svg { width: 14px; height: 14px; stroke-width: 2.4; }
 .act.allow { color: #1f7a1f; } .act.drop { color: #b3201a; } .act.reject { color: #b86a00; }
 .abadge { display: inline-flex; align-items: center; gap: 4px; min-width: 76px; padding: 1px 7px; border-radius: 3px; font-weight: 700; color: #fff; line-height: 15px; }

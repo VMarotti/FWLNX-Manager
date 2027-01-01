@@ -99,7 +99,7 @@ class Conn:
 
     def close(self):
         try:
-            self.send(0x42, b'', raw_op=True)
+            self.send(0x42, b'')
         except Exception:
             pass
         try:
@@ -107,7 +107,7 @@ class Conn:
         except Exception:
             pass
 
-    def send(self, tag, content, raw_op=False):
+    def send(self, tag, content):
         self.msgid += 1
         op = tlv(tag, content)
         self.sock.sendall(tlv(0x30, enc_int(self.msgid) + op))

@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 FILE_RE = re.compile(r'^traffic-(\d{8}-\d\d)\.db$')
-OLD_RE = re.compile(r'^traffic-(\d{8}-\d\d)\.log(\.gz)?$')   # formato testo della 0.9.1: solo da eliminare
+OLD_RE = re.compile(r'^traffic-(\d{8}-\d\d)\.log(\.gz)?$')   # vecchio formato testo: solo da eliminare
 TAG = re.compile(r'PAFW (\S+)(?: ([ADR]))? ')
 NFLOG_GROUP = 77
 MIN_FREE_MB = 500          # sotto questa soglia di spazio libero si eliminano i file piu' vecchi
@@ -62,7 +62,6 @@ def rule_of(prefix, names):
 # ------------------------------------------------------------------ filtri (stessa sintassi di ui/app.js)
 FIELDS = ['addr.src', 'addr.dst', 'addr', 'port.src', 'port.dst', 'port', 'proto', 'action', 'rule',
           'interface.src', 'interface.dst', 'interface', 'receive_time']
-PROTO = {'2': 'IGMP', '47': 'GRE', '50': 'ESP', '112': 'VRRP'}
 
 
 def _ip4(s):

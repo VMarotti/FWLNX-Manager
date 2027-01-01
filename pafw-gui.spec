@@ -5,8 +5,9 @@
 Name:           pafw-gui
 Version:        1.0.0
 Release:        1.el9
-Summary:        FWLNX Manager - GUI per iptables su cluster HA
+Summary:        Web interface to manage iptables firewalls, standalone or in an HA cluster
 License:        AGPL-3.0-only AND MIT
+URL:            https://github.com/VMarotti/FWLNX-Manager
 BuildArch:      noarch
 AutoReqProv:    no
 
@@ -20,9 +21,10 @@ Requires:       openssh-server
 Requires(pre):  shadow-utils
 
 %description
-Interfaccia web per gestire le regole iptables del cluster firewall Linux:
-zone, policy, NAT, rotte statiche, Monitor e sincronizzazione tra i nodi.
-Dopo l'installazione eseguire pafw-setup su ogni nodo.
+FWLNX Manager is a web interface to manage the iptables firewall of a Linux
+machine, standalone or in an HA cluster: zones, policies, NAT, static routes,
+traffic monitor and synchronisation between nodes.
+After the installation run pafw-setup on every node.
 
 %install
 src=%{_sourcedir}/pafw-gui
@@ -47,9 +49,9 @@ WRAP
 %attr(0750,root,pafw) %{base}/pafw.py
 %attr(0640,root,pafw) %{base}/seed_lab.py
 %attr(0640,root,pafw) %{base}/selftest.py
-%attr(0640,root,pafw) %{base}/README.md
-%attr(0640,root,pafw) %{base}/LICENSE
-%attr(0640,root,pafw) %{base}/THIRD_PARTY_NOTICES.md
+%doc %attr(0640,root,pafw) %{base}/README.md
+%license %attr(0640,root,pafw) %{base}/LICENSE
+%license %attr(0640,root,pafw) %{base}/THIRD_PARTY_NOTICES.md
 %attr(0750,root,root) %{base}/install.sh
 %attr(0755,root,root) %{base}/pafw-apply
 %attr(0755,root,root) %{base}/pafw-routes
@@ -99,3 +101,7 @@ if [ "$1" -eq 0 ]; then
   echo "Dati e chiavi restano in %{base}, i log traffico in /var/log/pafw."
 fi
 exit 0
+
+%changelog
+* Fri Jan 01 2027 VMarotti - 1.0.0-1
+- First public release

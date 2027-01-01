@@ -3,7 +3,7 @@
 Rilevamento del cluster per l'installer: nodi (corosync.conf + /etc/hosts), interfaccia HA, VIP (pcs) e
 accessi di management. Propone i valori, l'utente conferma con Invio o corregge.
 
-Uscita: file JSON (--out) usato da 'pafw.py cluster-init', e file shell (--env) con NODE/ROLE/VIPS/NODE_IPS.
+Uscita: file JSON (--out) usato da 'pafw.py cluster-init', e file shell (--env) con NODE/ROLE/VIPS/HA_IF/PEER_IPS.
 Non modifica la rete.
 """
 import argparse
@@ -199,8 +199,8 @@ def main():
     if not safe.match(me):
         sys.exit('nome nodo non valido')
     with open(a.env, 'w') as f:
-        f.write("NODE='%s'\nROLE='%s'\nVIPS='%s'\nNODE_IP='%s'\nHA_IF='%s'\nPEER_IPS='%s'\n"
-                % (me, mine['role'], ' '.join(vips), mine['ip'], ha if safe.match(ha) else '', ' '.join(x['ip'] for x in info if x['name'] != me)))
+        f.write("NODE='%s'\nROLE='%s'\nVIPS='%s'\nHA_IF='%s'\nPEER_IPS='%s'\n"
+                % (me, mine['role'], ' '.join(vips), ha if safe.match(ha) else '', ' '.join(x['ip'] for x in info if x['name'] != me)))
     print('\n== Questa macchina: %s, ruolo %s' % (me, mine['role']))
 
 
