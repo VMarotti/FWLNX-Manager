@@ -1,0 +1,15 @@
+# build
+dist/
+__pycache__/
+*.pyc
+*.rpm
+
+# dati e segreti di un'installazione: mai nel repository / installation data and secrets: never commit
+/data/
+/tls/
+/ssh/
+pafw.conf
+*.pem
+*.key
+id_ed25519*
+/ha-switch

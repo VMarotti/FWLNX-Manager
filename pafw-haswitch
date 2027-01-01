@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Switch HA richiesto dalla GUI: esegue come root lo script di switch del cluster (ha-switch), che scrive chi
+installa: non e' incluso. Contratto: riceve il nome del nodo come unico argomento, lo mette in stand-by e lo riattiva.
+Uscita 0 = fatto, 2 = rifiutato, altro = errore; in questi due casi l'ultima riga stampata e' il motivo.
+Lo avvia systemd (pafw-haswitch.path) quando la GUI crea data/haswitch.request.
+Non accetta comandi ne' argomenti dalla GUI: il percorso dello script e' fisso."""
+import fcntl, json, os, re, select, socket, stat, subprocess, sys, time
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.environ.get('PAFW_HA_SCRIPT', os.path.join(BASE, 'ha-switch'))   # env: solo test
+RUN_DIR = os.environ.get('PAFW_HA_RUN', '/run/pafw-haswitch')
+REQUEST = os.path.join(BASE, 'data', 'haswitch.request')
+
+
+def take_request():
+    """Legge l'identificativo e toglie la richiesta (la cartella data e' dell'utente pafw: niente link)."""
+    rid = ''
+    try:
+        fd = os.open(REQUEST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                rid = os.read(fd, 64).decode('ascii', 'replace').strip()
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+    try:
+        os.unlink(REQUEST)
+    except OSError:
+        pass
+    return rid if re.fullmatch(r'[0-9a-f]{16}', rid) else ''
+
+
+def write_status(data):
+    os.makedirs(RUN_DIR, exist_ok=True)
+    os.chmod(RUN_DIR, 0o755)
+    tmp = os.path.join(RUN_DIR, 'status.tmp')
+    with open(tmp, 'w') as f:
+        json.dump(data, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, os.path.join(RUN_DIR, 'status.json'))
+
+
+def unsafe_path(path):
+    """Lo script gira come root: lui e le cartelle che lo contengono devono essere modificabili solo da root."""
+    p = os.path.realpath(path)
+    while True:
+        st = os.stat(p)
+        if st.st_uid != os.geteuid() or st.st_mode & stat.S_IWOTH or (st.st_mode & stat.S_IWGRP and st.st_gid != 0):
+            if not (p != os.path.realpath(path) and st.st_uid == 0 and st.st_mode & stat.S_ISVTX):
+                return p
+        if p == '/':
+            return ''
+        p = os.path.dirname(p)
+
+
+def node_name():
+    """Nome del nodo nel cluster (pafw.conf), altrimenti l'hostname breve."""
+    try:
+        with open(os.path.join(BASE, 'pafw.conf')) as f:
+            n = json.load(f).get('node')
+    except (OSError, ValueError, AttributeError):
+        n = ''
+    n = n or socket.gethostname().split('.')[0]
+    return n if isinstance(n, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,62}', n) else ''
+
+
+def check():
+    """-> motivo del rifiuto, '' se si puo' eseguire"""
+    if not os.path.isfile(SCRIPT):
+        return 'script non trovato su questo nodo: %s' % SCRIPT
+    bad = unsafe_path(SCRIPT)
+    if bad:
+        return 'permessi non sicuri su %s (deve essere di root e non scrivibile da altri): chmod go-w %s' % (bad, bad)
+    if not os.access(SCRIPT, os.X_OK):
+        return 'script non eseguibile: chmod 755 %s' % SCRIPT
+    if not node_name():
+        return 'nome del nodo non valido'
+    return ''
+
+
+def cluster_vips():
+    try:
+        with open(os.path.join(BASE, 'data', 'running.json')) as f:
+            v = json.load(f)['config']['settings']['cluster']['vips']
+        return [x for x in v if re.fullmatch(r'\d{1,3}(\.\d{1,3}){3}', str(x))]
+    except Exception:
+        return []
+
+
+def holds(vips, env):
+    out = subprocess.run(['ip', '-4', '-o', 'addr', 'show'], capture_output=True, text=True, env=env).stdout
+    return any(' inet %s/' % v in out for v in vips)
+
+
+def node_online(host, env):
+    """True se il nodo e' Online in 'pcs status nodes pacemaker'. L'uscita ha anche la sezione
+    'Pacemaker Remote Nodes', con le stesse etichette (di solito vuote): si legge solo la prima."""
+    pc = subprocess.run(['pcs', 'status', 'nodes', 'pacemaker'], capture_output=True, text=True, env=env, timeout=30)
+    online, inside = [], True
+    for line in pc.stdout.splitlines():
+        if line.strip().startswith('Pacemaker Remote Nodes'):
+            inside = False
+        elif inside and ':' in line:
+            label, names = line.split(':', 1)
+            if label.strip() in ('Online', 'Standby with resource(s) running'):
+                online += names.split()
+    return pc.returncode == 0 and host.split('.')[0] in [n.split('.')[0] for n in online]
+
+
+def step(st, key, state, detail=''):
+    for s in st['steps']:
+        if s['k'] == key:
+            s.update(state=state, detail=detail)
+    write_status(st)
+
+
+def run_script(st, env):
+    host = node_name()
+    vips = cluster_vips()
+    held = holds(vips, env)
+    step(st, 'standby', 'running')
+    step(st, 'release', 'running')
+    out, left = b'', False
+    p = subprocess.Popen([SCRIPT, host], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd='/')
+    end = time.time() + 180
+    while True:
+        ready = select.select([p.stdout], [], [], 0.3)[0]
+        chunk = os.read(p.stdout.fileno(), 4096) if ready else None
+        if chunk:
+            out = (out + chunk)[-20000:]
+        text = out.decode('utf-8', 'replace')
+        st['output'] = text
+        if st['steps'][2]['state'] == 'running' and held and not left and not holds(vips, env):
+            left = True
+            step(st, 'standby', 'ok')
+            step(st, 'release', 'ok')
+            step(st, 'unstandby', 'running')
+        if chunk == b'' and p.poll() is not None:
+            break
+        if time.time() > end:
+            p.kill()
+            raise subprocess.TimeoutExpired(SCRIPT, 180)
+    write_status(st)
+    return p.wait(), out.decode('utf-8', 'replace'), vips, held, left
+
+
+def main():
+    rid = take_request()
+    if not rid:
+        return 0
+    os.makedirs(RUN_DIR, exist_ok=True)
+    lock = open(os.path.join(RUN_DIR, 'lock'), 'w')
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    host = node_name()
+    st = {"id": rid, "state": "running", "started": int(time.time()), "output": "", "steps": [
+        {"k": k, "label": l, "state": "pending", "detail": ""} for k, l in (
+            ('check', 'Controlli preliminari (script e permessi)'), ('standby', 'Stand-by del nodo %s' % host),
+            ('release', 'Rilascio del VIP da %s' % host), ('unstandby', 'Riattivazione del nodo %s' % host))]}
+    step(st, 'check', 'running')
+    env = {"PATH": os.environ.get('PAFW_HA_PATH', '') + "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+           "HOME": "/root", "LANG": "C.UTF-8"}
+    try:
+        why = check()
+        if why:
+            step(st, 'check', 'fail', why)
+            st.update(state='done', result='refused', reason=why)
+        else:
+            step(st, 'check', 'ok')
+            rc, out, vips, held, left = run_script(st, env)
+            st['rc'] = rc
+            if rc != 0:
+                st['released'] = bool(held and (left or not holds(vips, env)))
+                said = [l.strip() for l in out.splitlines() if l.strip()]
+                why = said[-1][:300] if said else 'lo script e\' uscito con codice %d' % rc
+                step(st, 'standby', 'fail', why)
+                st.update(state='done', result='refused' if rc == 2 else 'error', reason=why)
+            else:
+                released = left or (vips and not holds(vips, env))
+                step(st, 'standby', 'ok' if released else 'fail', '' if released else 'il VIP non si e\' spostato: controlla con pcs status')
+                step(st, 'release', 'ok' if released else 'fail')
+                step(st, 'unstandby', 'running')
+                back = node_online(host, env)
+                for _ in range(15):          # dopo l'unstandby il cluster puo' metterci qualche secondo
+                    if back:
+                        break
+                    time.sleep(2)
+                    back = node_online(host, env)
+                step(st, 'unstandby', 'ok' if back else 'fail', '' if back else 'il nodo non risulta Online in pcs status nodes')
+                good = released and back
+                st['released'] = bool(released)
+                st.update(state='done', result='executed' if good else 'error',
+                          reason='' if good else ('il VIP non si e\' spostato' if not released else 'il nodo non e\' tornato Online'))
+    except subprocess.TimeoutExpired:
+        st.update(state='done', result='error', reason='lo script non ha terminato entro 180 secondi: controlla con pcs status')
+    except Exception as e:
+        st.update(state='done', result='error', reason=str(e))
+    for s in st['steps']:
+        if s['state'] == 'running':
+            s['state'] = 'fail'
+        elif s['state'] == 'pending':
+            s['state'] = 'skip'
+    st['ended'] = int(time.time())
+    write_status(st)
+    print('switch HA: %s %s' % (st.get('result'), st.get('reason', '')))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

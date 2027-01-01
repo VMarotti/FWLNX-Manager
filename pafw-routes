@@ -1,0 +1,61 @@
+#!/bin/bash
+# pafw-routes - applica le rotte statiche gestite da pafw su QUESTO nodo.
+#   pafw-routes apply     legge su stdin le rotte volute (una per riga: "dest gw dev metrica", '-' = assente),
+#                         toglie quelle che pafw aveva messo e ora non servono piu', aggiunge/aggiorna le altre
+#   pafw-routes restore   riapplica l'ultimo elenco salvato (usato all'avvio dal servizio pafw-routes)
+# Tocca SOLO le rotte che pafw stesso ha creato (elenco in data/routes.managed): le altre non vengono mai rimosse.
+set -u
+export PATH="$PATH:/usr/sbin:/usr/bin:/sbin:/bin"
+BASE="$(cd "$(dirname "$0")" && pwd)"
+D="${PAFW_DATA:-$BASE/data}"
+IP="${PAFW_IP:-ip}"
+S="$D/routes.managed"
+umask 077
+mkdir -p "$D" 2>/dev/null && [ -w "$D" ] || { echo "cartella dati non scrivibile: $D" >&2; exit 3; }
+[ ! -e "$S" ] || [ -w "$S" ] || { echo "file di stato non scrivibile: $S" >&2; exit 3; }
+RE='^(default|[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}) (-|[0-9]{1,3}(\.[0-9]{1,3}){3}) (-|[A-Za-z0-9][A-Za-z0-9_.@-]{0,14}) (-|[0-9]{1,5})$'
+
+mode="${1:-apply}"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+case "$mode" in
+  apply)   cat > "$T/want";;
+  restore) [ -f "$S" ] && cp "$S" "$T/want" || : > "$T/want";;
+  *) echo "uso: pafw-routes apply|restore" >&2; exit 2;;
+esac
+# righe vuote scartate; ogni riga deve avere il formato esatto (nessuna iniezione di argomenti)
+grep -v '^[[:space:]]*$' "$T/want" > "$T/w2" || : > "$T/w2"
+mv "$T/w2" "$T/want"
+while IFS= read -r l; do
+  [[ "$l" =~ $RE ]] || { echo "riga non valida rifiutata: $l" >&2; exit 2; }
+done < "$T/want"
+[ "$(wc -l < "$T/want")" -le 2000 ] || { echo "troppe rotte" >&2; exit 2; }
+sort -u "$T/want" > "$T/want.s"; mv "$T/want.s" "$T/want"
+[ -f "$S" ] && sort -u "$S" > "$T/old" || : > "$T/old"
+
+args() {   # dest gw dev metric -> argomenti di ip route
+  set -- $1
+  local a=("$1")
+  [ "$2" != "-" ] && a+=(via "$2")
+  [ "$3" != "-" ] && a+=(dev "$3")
+  [ "$4" != "-" ] && a+=(metric "$4")
+  printf '%s\n' "${a[@]}"
+}
+
+rc=0; : > "$T/new"
+# 1) rimuove le rotte gestite che non servono piu'
+comm -23 "$T/old" "$T/want" | while IFS= read -r l; do
+  mapfile -t A < <(args "$l")
+  "$IP" -4 route del "${A[@]}" 2>/dev/null || true
+done
+# 2) aggiunge/aggiorna
+while IFS= read -r l; do
+  mapfile -t A < <(args "$l")
+  if out="$("$IP" -4 route replace "${A[@]}" 2>&1)"; then
+    echo "$l" >> "$T/new"
+  else
+    echo "rotta fallita ($l): $out" >&2; rc=1
+  fi
+done < "$T/want"
+install -m 600 "$T/new" "$S" || { echo "impossibile salvare lo stato in $S" >&2; exit 3; }
+[ $rc = 0 ] && echo "ok $(hostname) $(wc -l < "$T/new") rotte"
+exit $rc

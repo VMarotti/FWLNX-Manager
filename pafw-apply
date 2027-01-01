@@ -1,0 +1,116 @@
+#!/bin/bash
+# pafw-apply - applica sul nodo il ruleset ricevuto dal master (stdin).
+# Eseguito come root sui peer, tramite SSH con "command=" forzato in authorized_keys:
+# il master non ottiene una shell, puo' solo inviare ipset + regole da questo script.
+#
+# stdin:  <comandi ipset restore> @@RULES@@ <iptables-restore>
+# --ping: stampa hostname e versione iptables (test connessione)
+# --status / --state-pull / --state-push: cluster HA (vedi cluster.py)
+# Con il file NO-RULES (nodo di riserva) si accettano solo NAT e rotte, mai regole di filtro.
+set -u
+export PATH="$PATH:/usr/sbin:/usr/bin:/sbin:/bin"
+BASE="$(cd "$(dirname "$0")" && pwd)"
+D="$BASE/data"
+ARG="${SSH_ORIGINAL_COMMAND:-$*}"
+
+# impronta delle regole NAT realmente attive (nodo di riserva)
+live_nat() { iptables-save -t nat 2>/dev/null | grep '^-A' | sha256sum | cut -d' ' -f1; }
+# le rotte ricevute sono davvero in tabella?
+live_routes_ok() {
+  local dst gw dv mt out
+  while read -r dst gw dv mt; do
+    [ -n "$dst" ] || continue
+    out="$(ip -4 route show "$dst" 2>/dev/null | tr '\n' ' ') "
+    [ -n "${out// /}" ] || return 1
+    [ "$gw" = "-" ] || printf '%s' "$out" | grep -qF " via $gw " || return 1
+    [ "$dv" = "-" ] || printf '%s' "$out" | grep -qF " dev $dv " || return 1
+  done < "$1"
+}
+
+case "$ARG" in
+  *--ping*) echo "$(hostname) $(iptables -V) ipset=$(command -v ipset >/dev/null && echo si || echo NO)"; exit 0;;
+esac
+
+# cluster: stato del nodo e replica della configurazione
+case "$ARG" in
+  *--status*)
+    if [ -e "$BASE/NO-RULES" ]; then
+      # nodo di riserva: impronta di NAT e rotte ricevute, e se ha un VIP (solo caratteri ammessi)
+      vips="$(printf '%s' "${ARG##*--status}" | tr -cd '0-9.,')"
+      hold=false
+      for v in $(printf '%s' "$vips" | tr ',' ' '); do
+        ip -4 -o addr show 2>/dev/null | grep -qF " inet $v/" && hold=true
+      done
+      h() { if [ -e "$1" ]; then sha256sum "$1" | cut -d' ' -f1; fi; }
+      nat="$(h "$D/running.nat")"
+      [ -n "$nat" ] && [ -e "$D/nat.live" ] && [ "$(live_nat)" != "$(cat "$D/nat.live")" ] && nat=drift
+      rts="$(h "$D/routes.last")"
+      [ -s "$D/routes.last" ] && ! live_routes_ok "$D/routes.last" && rts=drift
+      printf '{"spare": true, "nat": "%s", "routes": "%s", "holds_vip": %s}\n' "$nat" "$rts" "$hold"
+      exit 0
+    fi
+    PAFW_HOME="$BASE" PAFW_CONF="$BASE/pafw.conf" exec python3 "$BASE/pafw.py" cluster-peer status;;
+  *--sso-put*)
+    [ -e "$BASE/NO-RULES" ] && { echo "nodo di riserva: non ha la GUI" >&2; exit 6; }
+    PAFW_HOME="$BASE" PAFW_CONF="$BASE/pafw.conf" exec python3 "$BASE/pafw.py" cluster-peer sso;;
+  *--state-pull*)
+    [ -e "$BASE/NO-RULES" ] && { echo "nodo di riserva: non ha la GUI" >&2; exit 6; }
+    PAFW_HOME="$BASE" PAFW_CONF="$BASE/pafw.conf" exec python3 "$BASE/pafw.py" cluster-peer pull;;
+  *--state-push*)
+    [ -e "$BASE/NO-RULES" ] && { echo "nodo di riserva: nessuna regola applicata, per scelta" >&2; exit 6; }
+    PAFW_HOME="$BASE" PAFW_CONF="$BASE/pafw.conf" exec python3 "$BASE/pafw.py" cluster-peer push;;
+esac
+
+SPARE=0
+[ -e "$BASE/NO-RULES" ] && SPARE=1
+
+# rotte statiche: stdin = elenco rotte, le applica lo script pafw-routes (stesso nodo, root)
+case "$ARG" in
+  *--routes*)
+    umask 077; mkdir -p "$D"
+    cat > "$D/routes.last"
+    exec "$BASE/pafw-routes" apply < "$D/routes.last";;
+esac
+
+umask 077
+mkdir -p "$D"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+cat > "$T/in"
+awk -v s="$T/sets" -v r="$T/rules" 'BEGIN{o=s} /^@@RULES@@$/{o=r; next} {print > o}' "$T/in"
+[ -s "$T/rules" ] || { echo "ruleset vuoto: rifiutato" >&2; exit 2; }
+if [ "$SPARE" = 1 ]; then
+  # nodo di riserva: in emergenza deve far passare tutto -> si accetta SOLO la tabella nat
+  if grep -Evq '^(\*nat|COMMIT|:(PREROUTING|INPUT|OUTPUT|POSTROUTING|[A-Za-z0-9_.-]+) [A-Z-]+( \[[0-9:]+\])?|-A .*|#.*)?$' "$T/rules" \
+     || grep -E '^\*' "$T/rules" | grep -vqx '\*nat' || ! grep -qx '\*nat' "$T/rules" || ! grep -qx 'COMMIT' "$T/rules"; then
+    echo "nodo di riserva ($BASE/NO-RULES): nessuna regola di filtro applicata, per scelta" >&2; exit 6
+  fi
+else
+  grep -q '^\*filter' "$T/rules" && grep -q '^COMMIT' "$T/rules" || { echo "ruleset non valido (manca *filter/COMMIT)" >&2; exit 2; }
+fi
+touch "$T/sets"
+
+gc() {
+  command -v ipset >/dev/null || return 0
+  used="$(iptables-save | grep -o -- '--match-set [^ ]*' | awk '{print $2}' | sort -u)"
+  for n in $(ipset list -n 2>/dev/null | grep '^pf_'); do
+    echo "$used" | grep -qx "$n" || ipset destroy "$n" 2>/dev/null || true
+  done
+}
+
+if [ -s "$T/sets" ]; then
+  command -v ipset >/dev/null || { echo "ipset non installato su questo nodo (dnf install ipset)" >&2; exit 3; }
+  ipset restore -exist < "$T/sets" || { echo "ipset restore fallito" >&2; gc; exit 3; }
+fi
+iptables-restore --test < "$T/rules" || { echo "iptables-restore --test fallito" >&2; gc; exit 4; }
+if [ "$SPARE" = 1 ]; then iptables-save -t nat > "$D/previous.v4" 2>/dev/null || true
+else iptables-save > "$D/previous.v4" 2>/dev/null || true; fi
+if ! iptables-restore < "$T/rules"; then
+  echo "iptables-restore fallito: ripristino" >&2
+  iptables-restore < "$D/previous.v4" 2>/dev/null || true
+  gc; exit 5
+fi
+install -m 600 "$T/rules" "$D/running.v4"
+install -m 600 "$T/sets" "$D/running.ipset"
+[ "$SPARE" = 1 ] && { install -m 600 "$T/rules" "$D/running.nat"; live_nat > "$D/nat.live"; }
+gc
+echo "ok $(hostname) $(grep -c '^-A' "$T/rules") regole"
