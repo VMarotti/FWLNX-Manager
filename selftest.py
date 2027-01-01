@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test end-to-end in dry-run: avvia il server su una dir temporanea e prova le API."""
-import json, os, subprocess, sys, tempfile, time, urllib.request, http.cookiejar, shutil
+import json, os, subprocess, sys, tempfile, time, traceback, urllib.request, http.cookiejar, shutil
 
 here = os.path.dirname(os.path.abspath(__file__))
 tmp = tempfile.mkdtemp(prefix='pafwtest')
@@ -15,7 +15,7 @@ subprocess.check_call([sys.executable, here + '/pafw.py', 'seed-lab'], env=env)
 srv = subprocess.Popen([sys.executable, here + '/pafw.py', 'serve'], env=env)
 time.sleep(1.2)
 cj = http.cookiejar.CookieJar()
-op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+op = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(cj))
 B = 'http://127.0.0.1:18443'
 fails = []
 
@@ -138,6 +138,9 @@ try:
     mt = engine.build(mc, {"gui_port": 8443, "ipset_available": True})[0]
     if '-A INPUT -i eth0 -s 10.100.0.0/22 -p tcp --dport 8443' not in mt or not engine.gui_allows(mc, '10.100.1.1') or engine.gui_allows(mc, '8.8.8.8'):
         fails.append('management'); print('FAIL management')
+except Exception as e:          # un errore imprevisto deve far fallire il test, non passare in silenzio
+    traceback.print_exc()
+    fails.append(repr(e))
 finally:
     srv.terminate()
     print('\nFALLITI:', len(fails)); 
